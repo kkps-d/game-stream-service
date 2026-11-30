@@ -37,3 +37,10 @@
 ## VPS streaming
 
 - [x] Investigate UDP packet loss on the return path from coturn to the player. The user confirmed that their outbound connection caused the packet loss and freezes. Investigation complete.
+
+## Service deployment verification — 2026-11-27
+
+- Verified service revision `05bf79f` with viewer `19c6a80`, including the session
+  service and runner builds, six API tests, and twelve runner tests.
+- Verified public HTTPS health, current frontend assets, and all seven
+  Prometheus targets. Full interactive game playback was not retested.
