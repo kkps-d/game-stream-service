@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -8,6 +8,7 @@ import { setImmediate as idle } from 'node:timers/promises';
 import type { RunnerCommand } from '../../../../../protocol/runner.ts';
 import type { DockerGame, GameDocker, GameTarget } from '../types/docker.ts';
 import { createDocker } from './docker.ts';
+import { gameProfiles } from './games.ts';
 import { createGameInstances } from './instances.ts';
 
 const target = { version: 4, gameId: 'openarena', profileId: 'user-1' } as const;
@@ -223,6 +224,7 @@ await test('advertises the current catalog and keeps game instances separate for
     { id: 'openarena', title: 'OpenArena' },
     { id: 'minecraft-1-21-11', title: 'Minecraft 1.21.11' },
     { id: 'holocure', title: 'HoloCure' },
+    { id: 'wc3', title: 'Warcraft III: The Frozen Throne' },
     { id: 'witcher3', title: 'The Witcher 3: Wild Hunt' },
     { id: 'cyberpunk2077', title: 'Cyberpunk 2077' },
   ]);
@@ -238,18 +240,18 @@ await test('advertises the current catalog and keeps game instances separate for
   for (const id of started) ready.add(id);
   const recovered = createGameInstances(docker);
   await recovered.reconcile();
-  assert.equal(recovered.snapshot()!.containers.length, 5);
+  assert.equal(recovered.snapshot()!.containers.length, 6);
   assert(recovered.snapshot()!.containers.every(({ state }) => state === 'running'));
 
   const [openArena, minecraft] = commands;
   recovered.dispatch({ ...minecraft, type: 'stop', instanceId: openArena.instanceId });
-  assert.equal(recovered.snapshot()!.containers.length, 5);
+  assert.equal(recovered.snapshot()!.containers.length, 6);
   assert(recovered.snapshot()!.containers.every(({ state }) => state === 'running'));
   recovered.dispatch({ ...minecraft, type: 'stop' });
   await idle();
   assert.deepEqual(
     recovered.snapshot()!.containers.map(({ gameId }) => gameId),
-    ['openarena', 'holocure', 'witcher3', 'cyberpunk2077'],
+    ['openarena', 'holocure', 'wc3', 'witcher3', 'cyberpunk2077'],
   );
 });
 
@@ -295,4 +297,76 @@ await test('uses Minecraft login names or stable fallbacks with account-keyed sa
       assert(!args.includes('--memory'));
     }
   }
+});
+
+await test('mounts configured game files read-only while keeping independent player volumes', async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), 'runner-game-files-'));
+  context.after(() => rm(directory, { recursive: true, force: true }));
+  const log = join(directory, 'docker-calls');
+  await writeFile(
+    join(directory, 'docker'),
+    '#!/bin/sh\nprintf called >> "$RUNNER_TEST_DOCKER_LOG"\nprintf "%s\\n" "$@"\n',
+    { mode: 0o700 },
+  );
+  const path = process.env.PATH;
+  const previousLog = process.env.RUNNER_TEST_DOCKER_LOG;
+  process.env.PATH = [directory, path].join(delimiter);
+  process.env.RUNNER_TEST_DOCKER_LOG = log;
+  context.after(() => {
+    if (path === undefined) delete process.env.PATH;
+    else process.env.PATH = path;
+    if (previousLog === undefined) delete process.env.RUNNER_TEST_DOCKER_LOG;
+    else process.env.RUNNER_TEST_DOCKER_LOG = previousLog;
+  });
+
+  const directories = new Map<string, string>();
+  for (const gameId of ['holocure', 'cyberpunk2077']) {
+    const source = join(directory, 'USB SSD, "games"', gameId);
+    const profile = gameProfiles.get(gameId)!;
+    for (const file of profile.gameFiles!.requiredFiles) {
+      const parts = file.split('/');
+      parts.pop();
+      await mkdir(join(source, ...parts), { recursive: true });
+      await writeFile(join(source, file), 'game data');
+    }
+    directories.set(gameId, source);
+  }
+  const docker = createDocker('test', [], 'none', directories);
+  for (const [gameId, source] of directories) {
+    const profile = gameProfiles.get(gameId)!;
+    const args = (await docker.create({ id: randomUUID(), gameId, profileId: 'user-9' })).split(
+      '\n',
+    );
+    assert(
+      args.includes(
+        `type=bind,"src=${source.replaceAll('"', '""')}",dst=${profile.gameFiles!.path},readonly`,
+      ),
+    );
+    assert(
+      args.includes(
+        `type=volume,src=game-stream-test-user-9-${gameId}-saves,dst=${profile.savePath}`,
+      ),
+    );
+    assert.equal(args.at(-1), profile.image);
+  }
+  await writeFile(log, '');
+  const missing = createDocker('test', [], 'none');
+  const target = { id: randomUUID(), gameId: 'cyberpunk2077', profileId: 'user-9' };
+  await assert.rejects(missing.create(target), /RUNNER_GAME_FILES/);
+  await rm(join(directories.get('cyberpunk2077')!, 'bin/x64/Cyberpunk2077.exe'));
+  await assert.rejects(docker.create(target), /ENOENT/);
+  await writeFile(join(directories.get('cyberpunk2077')!, 'bin/x64/Cyberpunk2077.exe'), '');
+  await assert.rejects(docker.create(target), /Missing or empty game file/);
+  const absentDrive = createDocker(
+    'test',
+    [],
+    'none',
+    new Map([['cyberpunk2077', join(directory, 'absent-drive')]]),
+  );
+  await assert.rejects(absentDrive.create(target), /ENOENT/);
+  assert.equal(await readFile(log, 'utf8'), '');
+  assert.throws(
+    () => createDocker('test', [], 'none', new Map([['unknown-game', directory]])),
+    /does not support external/,
+  );
 });

@@ -2,6 +2,10 @@
 
 - Added bundled Warcraft III cover art to the player library with source attribution.
 
+- Added Warcraft III: The Frozen Throne (`wc3`) to the runner catalog with
+  external game-file validation and a separate persistent Wine profile per player.
+  Documented the runtime image and `RUNNER_GAME_FILES` configuration.
+
 - Selected `game-session-service` and `game-container-runner` as the names for the game-specific services.
 - Created the repository guidelines and the Express, SQLite, and TypeScript foundation for `game-session-service`.
 - Added username/password sessions and separate Vite, React, shadcn/ui, and TanStack Router entry points for players and admins.
@@ -62,3 +66,19 @@
 - Passed fifteen runner tests, six API tests, twelve viewer tests, telemetry
   tests, service builds, runner lint/type/format checks, and session format checks.
   The unchanged viewer reports two existing lint warnings.
+
+## External game files — 2026-11-30
+
+- Replaced per-game Docker-engine routing with the generic `RUNNER_GAME_FILES`
+  directory map and declarative mount paths and required files in game profiles.
+  HoloCure and Cyberpunk use the same read-only mount implementation.
+- Kept all player volumes on the main Docker engine. Cyberpunk uses its small
+  runtime image and an externally mounted installed payload without copying or
+  reinstalling game files during launch. Removed the dedicated engine/network
+  implementation and documented configuration for future games on other drives.
+- Passed fourteen runner tests, lint, type checks, and formatting checks,
+  including missing-drive/file rejection and mount/save-volume isolation.
+- Verified both games' streamed video and keyboard input through the VPS,
+  Cyberpunk native DLL loading, read-only payload access, writable internal player
+  state, and settings retention through a warm relaunch. Gameplay beyond menus
+  and initial setup screens was not tested.

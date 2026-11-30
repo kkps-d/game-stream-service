@@ -77,29 +77,10 @@ WSS and TURN ports from the firewall setup above.
 
 Stop any games from the player panel, stop the VPS runner on the game host, then run `systemctl stop game-session` and `docker compose stop` on the VPS. Keep the SQLite file, Caddy volumes, and game save volumes for the next run.
 
-## Cyberpunk on a USB Docker engine
+## Games on other drives
 
-Keep the installed Cyberpunk image and player volumes on their existing local
-engine instead of copying the game into the main Docker store. The main engine
-continues to run the other games and LAN lobby networks.
-
-Set these in the runner environment alongside the existing VPS settings:
-
-```dotenv
-RUNNER_CYBERPUNK_DOCKER_HOST=unix:///run/docker-cyberpunk2077.sock
-RUNNER_CYBERPUNK_DOCKER_NETWORK=game-stream-vps-cyberpunk2077
-```
-
-The secondary daemon must leave iptables management disabled. With its storage
-mounted and daemon running, run `start-cyberpunk-network.sh` as root with the two
-settings above and `RUNNER_VPS_IP` exported. Run it before starting the runner,
-and reapply it after reboot or Docker firewall changes. It creates the IPv4
-bridge `br-game-cp` on `172.30.45.0/24`, installs VPS-only NAT/forwarding, and
-applies the shared isolation policy to both game bridges. It leaves unrelated
-Docker rules intact. Reserve that subnet for this bridge.
-
-The bridge permits only VPS HTTPS and TURN UDP. Host access, other Internet
-addresses, and unsolicited inbound traffic are blocked. Keep the SSD mounted
-and the secondary daemon available while using the catalog. The secondary
-engine does not need a public agent port or a separate browser viewer service;
-players use the existing HTTPS player panel.
+Use the main Docker engine for all games and player volumes. Map installed
+read-only game directories with `RUNNER_GAME_FILES` as described in
+[external game files](../../game-container-runner/docs/game-files.md).
+These games use the existing VPS bridge, signaling, TURN relay, and firewall.
+No additional Docker daemon or per-game network is needed.

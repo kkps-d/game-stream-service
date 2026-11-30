@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import { isIPv4 } from 'node:net';
 import type { RunnerConfig } from '../types/connection.ts';
 
@@ -5,8 +6,7 @@ export function readConfig(env: NodeJS.ProcessEnv): RunnerConfig & {
   runnerId: string;
   gpuPci: string;
   dockerNetwork?: string;
-  holocureGameDir?: string;
-  cyberpunkEngine?: { host: string; network: string };
+  gameFiles: ReadonlyMap<string, string>;
   lobbyTurn?: { ip: string; port: string };
   vps?: { ip: string; origin: string };
 } {
@@ -37,7 +37,35 @@ export function readConfig(env: NodeJS.ProcessEnv): RunnerConfig & {
   if (dockerNetwork && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(dockerNetwork)) {
     throw new Error('Set RUNNER_DOCKER_NETWORK to a valid Docker network name.');
   }
-  const holocureGameDir = env.HOLOCURE_GAME_DIR?.trim() || undefined;
+  let directories: unknown;
+  try {
+    directories = JSON.parse(env.RUNNER_GAME_FILES ?? '{}');
+  } catch {
+    throw new Error(
+      'Set RUNNER_GAME_FILES to a JSON object mapping game IDs to absolute host directories.',
+    );
+  }
+  if (!directories || typeof directories !== 'object' || Array.isArray(directories)) {
+    throw new Error(
+      'Set RUNNER_GAME_FILES to a JSON object mapping game IDs to absolute host directories.',
+    );
+  }
+  const gameFiles = new Map<string, string>();
+  for (const [gameId, directory] of Object.entries(directories)) {
+    if (
+      !/^[a-z0-9][a-z0-9-]*$/.test(gameId) ||
+      typeof directory !== 'string' ||
+      !isAbsolute(directory) ||
+      Array.from(directory).some(
+        (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+      )
+    ) {
+      throw new Error(
+        'RUNNER_GAME_FILES requires game IDs and absolute host directory paths without control characters.',
+      );
+    }
+    gameFiles.set(gameId, directory);
+  }
   const vpsIp = env.RUNNER_VPS_IP?.trim();
   if (vpsIp && (!isIPv4(vpsIp) || url.protocol !== 'wss:' || !dockerNetwork)) {
     throw new Error(
@@ -45,24 +73,6 @@ export function readConfig(env: NodeJS.ProcessEnv): RunnerConfig & {
     );
   }
   const vps = vpsIp ? { ip: vpsIp, origin: url.origin } : undefined;
-  const cyberpunkHost = env.RUNNER_CYBERPUNK_DOCKER_HOST?.trim();
-  const cyberpunkNetwork = env.RUNNER_CYBERPUNK_DOCKER_NETWORK?.trim();
-  if (
-    (cyberpunkHost || cyberpunkNetwork) &&
-    (!vps ||
-      !cyberpunkHost ||
-      !/^unix:\/\/\/[a-zA-Z0-9/_.-]+$/.test(cyberpunkHost) ||
-      !cyberpunkNetwork ||
-      !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(cyberpunkNetwork))
-  ) {
-    throw new Error(
-      'Cyberpunk requires a local Unix Docker socket, a dedicated Docker network, and VPS streaming.',
-    );
-  }
-  const cyberpunkEngine =
-    cyberpunkHost && cyberpunkNetwork
-      ? { host: cyberpunkHost, network: cyberpunkNetwork }
-      : undefined;
   const enableLobbies = env.RUNNER_ENABLE_LAN_LOBBIES === '1';
   const turnIp = env.RUNNER_LOBBY_TURN_IP?.trim() || vps?.ip || '172.30.42.2';
   const turnPort = env.RUNNER_LOBBY_TURN_PORT?.trim() || '3478';
@@ -86,9 +96,8 @@ export function readConfig(env: NodeJS.ProcessEnv): RunnerConfig & {
     runnerId,
     gpuPci,
     dockerNetwork,
-    holocureGameDir,
+    gameFiles,
     vps,
     lobbyTurn,
-    cyberpunkEngine,
   };
 }

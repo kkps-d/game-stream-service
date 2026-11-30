@@ -12,7 +12,6 @@ import {
 import { resolveGpu } from './features/runner/services/gpu.ts';
 import { createRunnerLobbies } from './features/runner/services/lobbies.ts';
 import { createGameInstances } from './features/runner/services/instances.ts';
-import { routeDockerGames } from './features/runner/services/docker-routing.ts';
 
 try {
   const config = readConfig(process.env);
@@ -26,37 +25,15 @@ try {
     config.runnerId,
     gpu,
     network,
-    config.holocureGameDir,
+    config.gameFiles,
     config.vps,
     lobbyStreaming,
     snapshots,
   );
-  const overrides = new Map<string, ReturnType<typeof createDocker>>();
-  if (config.cyberpunkEngine) {
-    const engine = config.cyberpunkEngine;
-    const cyberpunkNetwork = await resolveDockerNetwork(engine.network, true, {
-      host: engine.host,
-      bridge: 'br-game-cp',
-    });
-    overrides.set(
-      'cyberpunk2077',
-      createDocker(
-        config.runnerId,
-        gpu,
-        cyberpunkNetwork,
-        undefined,
-        config.vps,
-        undefined,
-        snapshots,
-        engine.host,
-      ),
-    );
-  }
-  const gamesDocker = routeDockerGames(docker, overrides);
   const lobbies = lobbyStreaming && createRunnerLobbies(docker.lobbyNetworks);
   let games: readonly DockerGame[] | undefined;
   const instances = createGameInstances(
-    gamesDocker,
+    docker,
     undefined,
     lobbies,
     snapshots

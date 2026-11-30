@@ -3,7 +3,7 @@ import { lobbyIdPattern } from '../../../../../protocol/lobbies.ts';
 import type { LobbyDocker, LobbyNetwork } from './lobbies.ts';
 import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
-import { access, realpath } from 'node:fs/promises';
+import { access, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { DockerGame, GameDocker, GameTarget } from '../types/docker.ts';
@@ -33,20 +33,15 @@ interface ContainerInfo {
   State: { Status: string; ExitCode: number; StartedAt: string; Running: boolean; Pid?: number };
 }
 
-async function runDocker(args: string[], timeout = 10_000, env?: NodeJS.ProcessEnv) {
+async function docker(args: string[], timeout = 10_000, env?: NodeJS.ProcessEnv) {
   const { stdout } = await exec('docker', args, { timeout, env });
   return stdout.trim();
 }
 
-export async function resolveDockerNetwork(
-  name?: string,
-  vps = false,
-  engine?: { host: string; bridge: string },
-): Promise<string> {
+export async function resolveDockerNetwork(name?: string, vps = false): Promise<string> {
   if (!name) return 'none';
 
-  const details = await runDocker([
-    ...(engine ? ['--host', engine.host] : []),
+  const details = await docker([
     'network',
     'inspect',
     '--format',
@@ -64,12 +59,10 @@ export async function resolveDockerNetwork(
       driver !== 'bridge' ||
       internal !== 'false' ||
       !id ||
-      bridgeName !== (engine?.bridge ?? 'br-game-vps') ||
+      bridgeName !== 'br-game-vps' ||
       ipv6 !== 'false'
     ) {
-      throw new Error(
-        `VPS games require the IPv4 Docker bridge ${engine?.bridge ?? 'br-game-vps'}.`,
-      );
+      throw new Error('VPS games require the IPv4 Docker bridge br-game-vps.');
     }
   } else if (driver !== 'bridge' || internal !== 'true' || !id) {
     throw new Error(`RUNNER_DOCKER_NETWORK=${name} must be an internal Docker bridge.`);
@@ -84,17 +77,10 @@ function containerMissing(error: unknown) {
   );
 }
 
-async function inspectContainer(id: string, host?: string): Promise<ContainerInfo | null> {
+async function inspect(id: string): Promise<ContainerInfo | null> {
   try {
     return JSON.parse(
-      await runDocker([
-        ...(host ? ['--host', host] : []),
-        'container',
-        'inspect',
-        '--format',
-        '{{json .}}',
-        id,
-      ]),
+      await docker(['container', 'inspect', '--format', '{{json .}}', id]),
     ) as ContainerInfo;
   } catch (error) {
     if (containerMissing(error)) return null;
@@ -106,15 +92,16 @@ export function createDocker(
   runnerId: string,
   gpuArgs: string[],
   network: string,
-  holocureGameDir?: string,
+  gameFiles: ReadonlyMap<string, string> = new Map(),
   vps?: { ip: string; origin: string },
   lobbyStreaming?: { ip: string; port: string; agentIp: string },
   telemetryDirectory?: string,
-  dockerHost?: string,
 ): GameDocker & { lobbyNetworks: LobbyDocker; countLobbyNetworks(): Promise<number> } {
-  const docker = (args: string[], timeout?: number, env?: NodeJS.ProcessEnv) =>
-    runDocker([...(dockerHost ? ['--host', dockerHost] : []), ...args], timeout, env);
-  const inspect = (id: string) => inspectContainer(id, dockerHost);
+  for (const gameId of gameFiles.keys()) {
+    if (!gameProfiles.get(gameId)?.gameFiles) {
+      throw new Error(`Game ${gameId} does not support external game files.`);
+    }
+  }
   const owner = `${runnerLabel}=${runnerId}`;
   const name = (game: Pick<GameTarget, 'profileId' | 'gameId'>) =>
     `game-stream-${runnerId}-${game.profileId}-${game.gameId}`;
@@ -304,17 +291,24 @@ export function createDocker(
             : `P_${BigInt(game.profileId.slice('user-'.length)).toString(36)}`;
         gameArgs.push('--env', `MINECRAFT_OFFLINE_NAME=${playerName}`);
       }
-      if (profile.gameFilesPath) {
-        if (!holocureGameDir)
-          throw new Error('Set HOLOCURE_GAME_DIR to the extracted HoloCure folder.');
-        const source = await realpath(holocureGameDir);
-        for (const file of ['HoloCure.exe', 'data.win']) {
-          await access(join(source, file), constants.R_OK);
+      if (profile.gameFiles) {
+        const directory = gameFiles.get(game.gameId);
+        if (!directory)
+          throw new Error(
+            `Set RUNNER_GAME_FILES["${game.gameId}"] to the installed game directory.`,
+          );
+        const source = await realpath(directory);
+        for (const file of profile.gameFiles.requiredFiles) {
+          const path = join(source, file);
+          await access(path, constants.R_OK);
+          const details = await stat(path);
+          if (!details.isFile() || details.size === 0)
+            throw new Error(`Missing or empty game file: ${file}`);
         }
         // Docker parses mount options as CSV, so quote the whole source field.
         gameArgs.push(
           '--mount',
-          `type=bind,"src=${source.replaceAll('"', '""')}",dst=${profile.gameFilesPath},readonly`,
+          `type=bind,"src=${source.replaceAll('"', '""')}",dst=${profile.gameFiles.path},readonly`,
         );
       }
 
@@ -522,11 +516,11 @@ export async function checkLobbyStreaming(
   turn: { ip: string; port: string },
   vps?: { ip: string },
 ) {
-  await runDocker(['image', 'inspect', '--format', '{{.Id}}', networkHelper]).catch(() => {
+  await docker(['image', 'inspect', '--format', '{{.Id}}', networkHelper]).catch(() => {
     throw new Error('Build the lobby network helper before starting the runner.');
   });
   if (vps) return { ...turn, agentIp: vps.ip };
-  const gateway = await runDocker([
+  const gateway = await docker([
     'network',
     'inspect',
     '--format',
@@ -535,7 +529,7 @@ export async function checkLobbyStreaming(
   ]);
   if (!isIPv4(gateway) || turn.ip === gateway)
     throw new Error('Invalid local streaming bridge gateway.');
-  const addresses = await runDocker([
+  const addresses = await docker([
     'network',
     'inspect',
     '--format',

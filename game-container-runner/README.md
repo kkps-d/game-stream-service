@@ -20,25 +20,30 @@ Minecraft uses the account's login username on first launch if it contains 3–1
 
 Build the images you plan to run in the `containerz` checkout. The runner uses local tags.
 
-| Game              | Image                          | Save directory                         |
-| ----------------- | ------------------------------ | -------------------------------------- |
-| OpenArena         | `containerz/openarena:dev`     | `/home/player/.openarena`              |
-| Minecraft 1.21.11 | `containerz/minecraft:1.21.11` | `/home/player/.local/share/PineconeMC` |
-| HoloCure          | `containerz/holocure:dev`      | `/home/player/.wine-holocure`          |
+| Game                            | Image                          | Save directory                         |
+| ------------------------------- | ------------------------------ | -------------------------------------- |
+| OpenArena                       | `containerz/openarena:dev`     | `/home/player/.openarena`              |
+| Minecraft 1.21.11               | `containerz/minecraft:1.21.11` | `/home/player/.local/share/PineconeMC` |
+| HoloCure                        | `containerz/holocure:dev`      | `/home/player/.wine-holocure`          |
+| Warcraft III: The Frozen Throne | `containerz/wc3:dev`           | `/home/player/.wine-wc3`               |
 
 The Witcher 3 (`witcher3`, `containerz/witcher3:dev`) stores its Wine prefix,
 saves, settings, and shader caches in `/home/player/.wine-witcher3`.
-Cyberpunk 2077 (`cyberpunk2077`, `containerz/cyberpunk2077:dev`) uses
-`/home/player/.wine-cyberpunk2077`. Both images include the installed game and
-native DX12 runtime; players never reinstall or copy game files. New Cyberpunk
+Cyberpunk 2077 (`cyberpunk2077`, `containerz/cyberpunk2077:runtime`) uses
+`/home/player/.wine-cyberpunk2077`. Witcher bundles its installed game; Cyberpunk
+mounts external read-only game files. Players
+never reinstall or copy the game at session startup. New Cyberpunk
 profiles receive the image's clean first-run preferences without gameplay saves.
 Allow up to three minutes for initial Wine setup. Build both images using their
 `images/<game>/build.sh` in the sibling containerz checkout. The runner's Docker
-engine must contain every catalog image unless the Cyberpunk engine override is set.
+engine keeps all runtime images and per-player save volumes internally.
 
 Minecraft 1.21.11 has a four-CPU quota and a 4 GiB RAM limit with swap disabled. The runner sets the maximum Java heap to 2 GiB.
 
-Set `HOLOCURE_GAME_DIR` in the runner's `.env` to the local extracted game directory containing `HoloCure.exe` and `data.win`. The runner mounts it read-only at `/opt/holocure`. [HoloCure setup](https://github.com/kkps-d/containerz/tree/main/images/holocure)
+Set `RUNNER_GAME_FILES` to a JSON map of game IDs to installed host directories
+for HoloCure, Warcraft III (`wc3`), and Cyberpunk. Files are mounted read-only at each profile's declared
+path. See [external game files](docs/game-files.md) for configuration and the
+workflow for future games on other drives.
 
 ## Local streaming network
 
@@ -49,6 +54,7 @@ docker build --build-context streamer=../web-remote-desktop/agent -t containerz/
 docker build -t containerz/openarena:dev images/openarena
 docker build -t containerz/minecraft:1.21.11 --build-arg MINECRAFT_VERSION=1.21.11 images/minecraft
 docker build -t containerz/holocure:dev images/holocure
+docker build -t containerz/wc3:dev images/wc3
 npm --prefix ../web-remote-desktop/client ci
 npm --prefix ../web-remote-desktop/client run build -- --base /viewer/ --outDir dist/game-stream
 ```
@@ -72,14 +78,3 @@ The API logs the registered instance ID. Stop and relaunch the game to register 
 ## Development
 
 Run `npm run lint`, `npm run check`, and `npm test`. Use `npm run dev` for file watching and `npm run format` after editing. See the [runner protocol](docs/protocol.md) for connection and status behavior.
-
-## Cyberpunk on a separate local Docker engine
-
-For VPS streaming, set both `RUNNER_CYBERPUNK_DOCKER_HOST` (a local `unix:///`
-socket) and `RUNNER_CYBERPUNK_DOCKER_NETWORK`. Only Cyberpunk launches on that
-engine; its player volumes stay there. Create its network using the
-[VPS setup](../infra/vps/README.md#cyberpunk-on-a-usb-docker-engine) before
-restarting the runner. Startup, readiness checks, Stop, and recovery after a
-runner restart use the owning engine. Both engines must be available.
-Cyberpunk is single player and does not attach to LAN lobby networks.
-Keep the USB SSD mounted and its Docker daemon running during play.

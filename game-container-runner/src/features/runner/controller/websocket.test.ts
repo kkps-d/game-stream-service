@@ -175,25 +175,31 @@ await test('accepts public WSS and private IPv4 WS for agent commands', () => {
   assert.equal(command('wss://games.example/api/agents/connect/wrong'), null);
 });
 
-await test('limits the alternate Cyberpunk engine to a local socket and VPS network', () => {
+await test('validates generic external game directories without requiring VPS mode', () => {
   const config = {
-    RUNNER_WS_URL: 'wss://games.example/api/runners/connect',
+    RUNNER_WS_URL: 'ws://127.0.0.1:3100/api/runners/connect',
     RUNNER_TOKEN: token,
     RUNNER_GPU_PCI: '0000:01:00.0',
-    RUNNER_DOCKER_NETWORK: 'game-stream-vps-egress',
-    RUNNER_VPS_IP: '203.0.113.10',
-    RUNNER_CYBERPUNK_DOCKER_HOST: 'unix:///run/docker-cyberpunk2077.sock',
-    RUNNER_CYBERPUNK_DOCKER_NETWORK: 'game-stream-vps-cyberpunk2077',
+    RUNNER_GAME_FILES: JSON.stringify({
+      cyberpunk2077: '/mnt/games/Cyberpunk 2077',
+      holocure: '/srv/games/HoloCure',
+    }),
   };
-  assert.deepEqual(readConfig(config).cyberpunkEngine, {
-    host: config.RUNNER_CYBERPUNK_DOCKER_HOST,
-    network: config.RUNNER_CYBERPUNK_DOCKER_NETWORK,
-  });
-  for (const override of [
-    { RUNNER_CYBERPUNK_DOCKER_HOST: 'tcp://remote:2375' },
-    { RUNNER_CYBERPUNK_DOCKER_NETWORK: '' },
-    { RUNNER_VPS_IP: '' },
+  assert.deepEqual(
+    [...readConfig(config).gameFiles],
+    [
+      ['cyberpunk2077', '/mnt/games/Cyberpunk 2077'],
+      ['holocure', '/srv/games/HoloCure'],
+    ],
+  );
+  for (const value of [
+    'invalid',
+    '[]',
+    'null',
+    '{"cyberpunk2077":"relative"}',
+    '{"cyberpunk2077":3}',
+    JSON.stringify({ cyberpunk2077: '/bad\npath' }),
   ]) {
-    assert.throws(() => readConfig({ ...config, ...override }), /Cyberpunk requires/);
+    assert.throws(() => readConfig({ ...config, RUNNER_GAME_FILES: value }), /RUNNER_GAME_FILES/);
   }
 });
