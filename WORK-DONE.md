@@ -1,5 +1,7 @@
 # Completed work
 
+- Added bundled Warcraft III cover art to the player library with source attribution.
+
 - Selected `game-session-service` and `game-container-runner` as the names for the game-specific services.
 - Created the repository guidelines and the Express, SQLite, and TypeScript foundation for `game-session-service`.
 - Added username/password sessions and separate Vite, React, shadcn/ui, and TanStack Router entry points for players and admins.

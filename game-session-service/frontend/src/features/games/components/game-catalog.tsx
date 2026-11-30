@@ -12,6 +12,7 @@ const gameCovers: ReadonlyMap<string, string> = new Map([
   ['witcher3', new URL('../assets/witcher3.webp', import.meta.url).href],
   ['cyberpunk2077', new URL('../assets/cyberpunk2077.webp', import.meta.url).href],
   ['holocure', new URL('../assets/holocure.webp', import.meta.url).href],
+  ['wc3', new URL('../assets/wc3.webp', import.meta.url).href],
 ]);
 
 const gameStatus = {

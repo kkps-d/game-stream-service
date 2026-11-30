@@ -62,3 +62,6 @@ Shared UI primitives come from the [shadcn/ui registry](https://ui.shadcn.com/do
 The Witcher 3 and Cyberpunk 2077 use their official Steam library covers, bundled
 as WebP assets: [The Witcher 3](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/292030/library_600x900.jpg)
 and [Cyberpunk 2077](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1091500/library_600x900.jpg).
+
+Warcraft III: The Frozen Throne uses a bundled WebP cover
+[by cracitrus on SteamGridDB](https://www.steamgriddb.com/grid/192178).
