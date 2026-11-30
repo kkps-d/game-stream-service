@@ -9,6 +9,8 @@ const gameCovers: ReadonlyMap<string, string> = new Map([
   ['openarena', new URL('../assets/openarena.webp', import.meta.url).href],
   ['minecraft', new URL('../assets/minecraft.webp', import.meta.url).href],
   ['minecraft-1-21-11', new URL('../assets/minecraft-1-21-11.webp', import.meta.url).href],
+  ['witcher3', new URL('../assets/witcher3.webp', import.meta.url).href],
+  ['cyberpunk2077', new URL('../assets/cyberpunk2077.webp', import.meta.url).href],
   ['holocure', new URL('../assets/holocure.webp', import.meta.url).href],
 ]);
 

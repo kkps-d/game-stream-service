@@ -223,6 +223,8 @@ await test('advertises the current catalog and keeps game instances separate for
     { id: 'openarena', title: 'OpenArena' },
     { id: 'minecraft-1-21-11', title: 'Minecraft 1.21.11' },
     { id: 'holocure', title: 'HoloCure' },
+    { id: 'witcher3', title: 'The Witcher 3: Wild Hunt' },
+    { id: 'cyberpunk2077', title: 'Cyberpunk 2077' },
   ]);
 
   runner.dispatch({ ...play(), gameId: 'minecraft' });
@@ -236,18 +238,18 @@ await test('advertises the current catalog and keeps game instances separate for
   for (const id of started) ready.add(id);
   const recovered = createGameInstances(docker);
   await recovered.reconcile();
-  assert.equal(recovered.snapshot()!.containers.length, 3);
+  assert.equal(recovered.snapshot()!.containers.length, 5);
   assert(recovered.snapshot()!.containers.every(({ state }) => state === 'running'));
 
   const [openArena, minecraft] = commands;
   recovered.dispatch({ ...minecraft, type: 'stop', instanceId: openArena.instanceId });
-  assert.equal(recovered.snapshot()!.containers.length, 3);
+  assert.equal(recovered.snapshot()!.containers.length, 5);
   assert(recovered.snapshot()!.containers.every(({ state }) => state === 'running'));
   recovered.dispatch({ ...minecraft, type: 'stop' });
   await idle();
   assert.deepEqual(
     recovered.snapshot()!.containers.map(({ gameId }) => gameId),
-    ['openarena', 'holocure'],
+    ['openarena', 'holocure', 'witcher3', 'cyberpunk2077'],
   );
 });
 

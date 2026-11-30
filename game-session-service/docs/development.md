@@ -58,3 +58,7 @@ The service manages frontend dependencies through the `frontend/` npm workspace 
 The player library bundles its fonts and SteamGridDB cover art with the frontend. The covers are stored by game ID under `frontend/src/features/games/assets/`. [OpenArena by kyller3030](https://www.steamgriddb.com/grid/169182), [Minecraft: Java Edition by Slimemike](https://www.steamgriddb.com/grid/459024), [Minecraft: Tricky Trials by d3st1ny](https://www.steamgriddb.com/grid/496031), and [HoloCure by Twenty-Six_Twelve, submitted by Timidius](https://www.steamgriddb.com/grid/228586).
 
 Shared UI primitives come from the [shadcn/ui registry](https://ui.shadcn.com/docs/components) under its [MIT license](https://github.com/shadcn-ui/ui/blob/main/LICENSE.md).
+
+The Witcher 3 and Cyberpunk 2077 use their official Steam library covers, bundled
+as WebP assets: [The Witcher 3](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/292030/library_600x900.jpg)
+and [Cyberpunk 2077](https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1091500/library_600x900.jpg).

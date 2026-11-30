@@ -41,4 +41,22 @@ export const gameProfiles: ReadonlyMap<string, GameDefinition> = new Map<string,
       gameFilesPath: '/opt/holocure',
     },
   ],
+  [
+    'witcher3',
+    {
+      title: 'The Witcher 3: Wild Hunt',
+      image: 'containerz/witcher3:dev',
+      savePath: '/home/player/.wine-witcher3',
+      readinessMs: 180_000,
+    },
+  ],
+  [
+    'cyberpunk2077',
+    {
+      title: 'Cyberpunk 2077',
+      image: 'containerz/cyberpunk2077:dev',
+      savePath: '/home/player/.wine-cyberpunk2077',
+      readinessMs: 180_000,
+    },
+  ],
 ]);

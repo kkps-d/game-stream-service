@@ -26,6 +26,16 @@ Build the images you plan to run in the `containerz` checkout. The runner uses l
 | Minecraft 1.21.11 | `containerz/minecraft:1.21.11` | `/home/player/.local/share/PineconeMC` |
 | HoloCure          | `containerz/holocure:dev`      | `/home/player/.wine-holocure`          |
 
+The Witcher 3 (`witcher3`, `containerz/witcher3:dev`) stores its Wine prefix,
+saves, settings, and shader caches in `/home/player/.wine-witcher3`.
+Cyberpunk 2077 (`cyberpunk2077`, `containerz/cyberpunk2077:dev`) uses
+`/home/player/.wine-cyberpunk2077`. Both images include the installed game and
+native DX12 runtime; players never reinstall or copy game files. New Cyberpunk
+profiles receive the image's clean first-run preferences without gameplay saves.
+Allow up to three minutes for initial Wine setup. Build both images using their
+`images/<game>/build.sh` in the sibling containerz checkout. The runner's Docker
+engine must contain every catalog image, including games built in another store.
+
 Minecraft 1.21.11 has a four-CPU quota and a 4 GiB RAM limit with swap disabled. The runner sets the maximum Java heap to 2 GiB.
 
 Set `HOLOCURE_GAME_DIR` in the runner's `.env` to the local extracted game directory containing `HoloCure.exe` and `data.win`. The runner mounts it read-only at `/opt/holocure`. [HoloCure setup](https://github.com/kkps-d/containerz/tree/main/images/holocure)
