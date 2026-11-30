@@ -6,6 +6,7 @@ export function readConfig(env: NodeJS.ProcessEnv): RunnerConfig & {
   gpuPci: string;
   dockerNetwork?: string;
   holocureGameDir?: string;
+  cyberpunkEngine?: { host: string; network: string };
   lobbyTurn?: { ip: string; port: string };
   vps?: { ip: string; origin: string };
 } {
@@ -44,6 +45,24 @@ export function readConfig(env: NodeJS.ProcessEnv): RunnerConfig & {
     );
   }
   const vps = vpsIp ? { ip: vpsIp, origin: url.origin } : undefined;
+  const cyberpunkHost = env.RUNNER_CYBERPUNK_DOCKER_HOST?.trim();
+  const cyberpunkNetwork = env.RUNNER_CYBERPUNK_DOCKER_NETWORK?.trim();
+  if (
+    (cyberpunkHost || cyberpunkNetwork) &&
+    (!vps ||
+      !cyberpunkHost ||
+      !/^unix:\/\/\/[a-zA-Z0-9/_.-]+$/.test(cyberpunkHost) ||
+      !cyberpunkNetwork ||
+      !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(cyberpunkNetwork))
+  ) {
+    throw new Error(
+      'Cyberpunk requires a local Unix Docker socket, a dedicated Docker network, and VPS streaming.',
+    );
+  }
+  const cyberpunkEngine =
+    cyberpunkHost && cyberpunkNetwork
+      ? { host: cyberpunkHost, network: cyberpunkNetwork }
+      : undefined;
   const enableLobbies = env.RUNNER_ENABLE_LAN_LOBBIES === '1';
   const turnIp = env.RUNNER_LOBBY_TURN_IP?.trim() || vps?.ip || '172.30.42.2';
   const turnPort = env.RUNNER_LOBBY_TURN_PORT?.trim() || '3478';
@@ -61,5 +80,15 @@ export function readConfig(env: NodeJS.ProcessEnv): RunnerConfig & {
     );
   }
   const lobbyTurn = enableLobbies ? { ip: turnIp, port: turnPort } : undefined;
-  return { url, token, runnerId, gpuPci, dockerNetwork, holocureGameDir, vps, lobbyTurn };
+  return {
+    url,
+    token,
+    runnerId,
+    gpuPci,
+    dockerNetwork,
+    holocureGameDir,
+    vps,
+    lobbyTurn,
+    cyberpunkEngine,
+  };
 }

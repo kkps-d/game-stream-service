@@ -44,3 +44,19 @@
   service and runner builds, six API tests, and twelve runner tests.
 - Verified public HTTPS health, current frontend assets, and all seven
   Prometheus targets. Full interactive game playback was not retested.
+
+## Witcher 3 and Cyberpunk 2077 catalog — 2026-11-30
+
+- Added both games with bundled official Steam covers, separate persistent Wine
+  profiles, and startup allowances for initial Wine setup.
+- Added optional Cyberpunk routing to a local USB Docker engine, including
+  lifecycle recovery after runner restart. Other games keep the main engine;
+  Cyberpunk does not join LAN lobby networks.
+- Added a dedicated VPS-only Cyberpunk bridge and setup script. Verified VPS
+  HTTPS access and rejection of host, peer-container, and other Internet access.
+- Verified both main menus and keyboard controls through the public VPS viewer
+  at 720p60, Cyberpunk viewer reconnection and non-silent audio capture, and Stop
+  with player volumes retained. Gameplay beyond the menus was not tested.
+- Passed fifteen runner tests, six API tests, twelve viewer tests, telemetry
+  tests, service builds, runner lint/type/format checks, and session format checks.
+  The unchanged viewer reports two existing lint warnings.

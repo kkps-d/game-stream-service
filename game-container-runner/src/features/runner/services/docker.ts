@@ -33,15 +33,20 @@ interface ContainerInfo {
   State: { Status: string; ExitCode: number; StartedAt: string; Running: boolean; Pid?: number };
 }
 
-async function docker(args: string[], timeout = 10_000, env?: NodeJS.ProcessEnv) {
+async function runDocker(args: string[], timeout = 10_000, env?: NodeJS.ProcessEnv) {
   const { stdout } = await exec('docker', args, { timeout, env });
   return stdout.trim();
 }
 
-export async function resolveDockerNetwork(name?: string, vps = false): Promise<string> {
+export async function resolveDockerNetwork(
+  name?: string,
+  vps = false,
+  engine?: { host: string; bridge: string },
+): Promise<string> {
   if (!name) return 'none';
 
-  const details = await docker([
+  const details = await runDocker([
+    ...(engine ? ['--host', engine.host] : []),
     'network',
     'inspect',
     '--format',
@@ -59,10 +64,12 @@ export async function resolveDockerNetwork(name?: string, vps = false): Promise<
       driver !== 'bridge' ||
       internal !== 'false' ||
       !id ||
-      bridgeName !== 'br-game-vps' ||
+      bridgeName !== (engine?.bridge ?? 'br-game-vps') ||
       ipv6 !== 'false'
     ) {
-      throw new Error('VPS games require the IPv4 Docker bridge br-game-vps.');
+      throw new Error(
+        `VPS games require the IPv4 Docker bridge ${engine?.bridge ?? 'br-game-vps'}.`,
+      );
     }
   } else if (driver !== 'bridge' || internal !== 'true' || !id) {
     throw new Error(`RUNNER_DOCKER_NETWORK=${name} must be an internal Docker bridge.`);
@@ -77,10 +84,17 @@ function containerMissing(error: unknown) {
   );
 }
 
-async function inspect(id: string): Promise<ContainerInfo | null> {
+async function inspectContainer(id: string, host?: string): Promise<ContainerInfo | null> {
   try {
     return JSON.parse(
-      await docker(['container', 'inspect', '--format', '{{json .}}', id]),
+      await runDocker([
+        ...(host ? ['--host', host] : []),
+        'container',
+        'inspect',
+        '--format',
+        '{{json .}}',
+        id,
+      ]),
     ) as ContainerInfo;
   } catch (error) {
     if (containerMissing(error)) return null;
@@ -96,7 +110,11 @@ export function createDocker(
   vps?: { ip: string; origin: string },
   lobbyStreaming?: { ip: string; port: string; agentIp: string },
   telemetryDirectory?: string,
+  dockerHost?: string,
 ): GameDocker & { lobbyNetworks: LobbyDocker; countLobbyNetworks(): Promise<number> } {
+  const docker = (args: string[], timeout?: number, env?: NodeJS.ProcessEnv) =>
+    runDocker([...(dockerHost ? ['--host', dockerHost] : []), ...args], timeout, env);
+  const inspect = (id: string) => inspectContainer(id, dockerHost);
   const owner = `${runnerLabel}=${runnerId}`;
   const name = (game: Pick<GameTarget, 'profileId' | 'gameId'>) =>
     `game-stream-${runnerId}-${game.profileId}-${game.gameId}`;
@@ -504,11 +522,11 @@ export async function checkLobbyStreaming(
   turn: { ip: string; port: string },
   vps?: { ip: string },
 ) {
-  await docker(['image', 'inspect', '--format', '{{.Id}}', networkHelper]).catch(() => {
+  await runDocker(['image', 'inspect', '--format', '{{.Id}}', networkHelper]).catch(() => {
     throw new Error('Build the lobby network helper before starting the runner.');
   });
   if (vps) return { ...turn, agentIp: vps.ip };
-  const gateway = await docker([
+  const gateway = await runDocker([
     'network',
     'inspect',
     '--format',
@@ -517,7 +535,7 @@ export async function checkLobbyStreaming(
   ]);
   if (!isIPv4(gateway) || turn.ip === gateway)
     throw new Error('Invalid local streaming bridge gateway.');
-  const addresses = await docker([
+  const addresses = await runDocker([
     'network',
     'inspect',
     '--format',

@@ -174,3 +174,26 @@ await test('accepts public WSS and private IPv4 WS for agent commands', () => {
   assert.equal(command('wss://games.example' + path + '#'), null);
   assert.equal(command('wss://games.example/api/agents/connect/wrong'), null);
 });
+
+await test('limits the alternate Cyberpunk engine to a local socket and VPS network', () => {
+  const config = {
+    RUNNER_WS_URL: 'wss://games.example/api/runners/connect',
+    RUNNER_TOKEN: token,
+    RUNNER_GPU_PCI: '0000:01:00.0',
+    RUNNER_DOCKER_NETWORK: 'game-stream-vps-egress',
+    RUNNER_VPS_IP: '203.0.113.10',
+    RUNNER_CYBERPUNK_DOCKER_HOST: 'unix:///run/docker-cyberpunk2077.sock',
+    RUNNER_CYBERPUNK_DOCKER_NETWORK: 'game-stream-vps-cyberpunk2077',
+  };
+  assert.deepEqual(readConfig(config).cyberpunkEngine, {
+    host: config.RUNNER_CYBERPUNK_DOCKER_HOST,
+    network: config.RUNNER_CYBERPUNK_DOCKER_NETWORK,
+  });
+  for (const override of [
+    { RUNNER_CYBERPUNK_DOCKER_HOST: 'tcp://remote:2375' },
+    { RUNNER_CYBERPUNK_DOCKER_NETWORK: '' },
+    { RUNNER_VPS_IP: '' },
+  ]) {
+    assert.throws(() => readConfig({ ...config, ...override }), /Cyberpunk requires/);
+  }
+});

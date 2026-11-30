@@ -34,7 +34,7 @@ native DX12 runtime; players never reinstall or copy game files. New Cyberpunk
 profiles receive the image's clean first-run preferences without gameplay saves.
 Allow up to three minutes for initial Wine setup. Build both images using their
 `images/<game>/build.sh` in the sibling containerz checkout. The runner's Docker
-engine must contain every catalog image, including games built in another store.
+engine must contain every catalog image unless the Cyberpunk engine override is set.
 
 Minecraft 1.21.11 has a four-CPU quota and a 4 GiB RAM limit with swap disabled. The runner sets the maximum Java heap to 2 GiB.
 
@@ -72,3 +72,14 @@ The API logs the registered instance ID. Stop and relaunch the game to register 
 ## Development
 
 Run `npm run lint`, `npm run check`, and `npm test`. Use `npm run dev` for file watching and `npm run format` after editing. See the [runner protocol](docs/protocol.md) for connection and status behavior.
+
+## Cyberpunk on a separate local Docker engine
+
+For VPS streaming, set both `RUNNER_CYBERPUNK_DOCKER_HOST` (a local `unix:///`
+socket) and `RUNNER_CYBERPUNK_DOCKER_NETWORK`. Only Cyberpunk launches on that
+engine; its player volumes stay there. Create its network using the
+[VPS setup](../infra/vps/README.md#cyberpunk-on-a-usb-docker-engine) before
+restarting the runner. Startup, readiness checks, Stop, and recovery after a
+runner restart use the owning engine. Both engines must be available.
+Cyberpunk is single player and does not attach to LAN lobby networks.
+Keep the USB SSD mounted and its Docker daemon running during play.
